@@ -53,7 +53,7 @@ node src/dayflow-sync.js --days 30
 # Save to Obsidian vault
 node src/dayflow-sync.js --output ~/Documents/MyVault/dayflow
 
-# Force overwrite existing notes
+# Rewrite every note, even when nothing changed
 node src/dayflow-sync.js --days 7 --force
 ```
 
@@ -72,7 +72,7 @@ export DAYFLOW_OUTPUT_DIR="$HOME/Documents/MyVault/dayflow"
 | `-o, --output <path>`     | ./dayflow-notes             | Output directory         |
 | `--db <path>`             | ~/Library/.../chunks.sqlite | Custom database path     |
 | `--includeDeleted <0\|1>` | 0                           | Include deleted cards    |
-| `-f, --force`             | false                       | Overwrite existing notes |
+| `-f, --force`             | false                       | Rewrite unchanged notes too |
 
 ## Output Format
 

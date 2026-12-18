@@ -53,7 +53,7 @@ program
   .option('-o, --output <path>', 'Output directory path (default: ./dayflow-notes)')
   .option('--db <path>', 'Custom Dayflow database path (overrides default location)')
   .option('--includeDeleted <0|1>', 'Include deleted timeline cards', '0')
-  .option('-f, --force', 'Force regenerate all notes, including complete days', false)
+  .option('-f, --force', 'Rewrite all notes, even when nothing changed', false)
   .parse(process.argv);
 
 const options = program.opts();
@@ -154,16 +154,6 @@ function parseMetadata(metadataJson) {
 }
 
 // ==================== Date Functions ====================
-/**
- * Check if a day is complete (current time is past 4 AM of the NEXT day)
- * Used to determine if a day's note should be updated or skipped
- */
-function isDayComplete(dayString) {
-  const dayDate = new Date(dayString + 'T04:00:00');
-  const nextDay4AM = addDays(dayDate, 1);
-  return new Date() >= nextDay4AM;
-}
-
 /**
  * Replicates Dayflow's 4 AM day boundary logic.
  *
@@ -497,6 +487,14 @@ async function getExistingCreatedAt(dayString, directory) {
   return null;
 }
 
+// Drop the frontmatter timestamps, which change on every run, so two versions
+// of a note can be compared by content
+function stripTimestamps(markdown) {
+  return markdown.replace(/^---\n[\s\S]*?\n---\n/, frontmatter =>
+    frontmatter.replace(/^(created_at|updated_at):.*\n/gm, '')
+  );
+}
+
 async function saveNote(filename, content, directory) {
   try {
     await fs.mkdir(directory, { recursive: true });
@@ -554,15 +552,6 @@ async function syncDayflowData() {
       console.log(`Processing ${dayString}...`);
 
       const existingPath = await findExistingNoteByDay(dayString, OUTPUT_DIR);
-      const dayComplete = isDayComplete(dayString);
-
-      // Smart sync (default): skip complete days with existing notes
-      // Force mode: regenerate everything
-      if (!FORCE && existingPath && dayComplete) {
-        console.log(`  ⊘ Skipped (day complete, note exists)`);
-        skippedCount++;
-        continue;
-      }
 
       // Fetch data
       const allCards = fetchTimelineCardsForDay(db, dayString, INCLUDE_DELETED);
@@ -597,6 +586,17 @@ async function syncDayflowData() {
       // Generate markdown
       const markdown = generateMarkdownNote(dayString, timelineCards, journalEntry, existingCreatedAt);
       const filename = generateFilename(dayString);
+
+      // Smart sync (default): write only when the note's content differs
+      // Force mode: rewrite everything
+      if (!FORCE && existingPath) {
+        const existing = await fs.readFile(existingPath, 'utf8');
+        if (stripTimestamps(existing) === stripTimestamps(markdown)) {
+          console.log(`  ⊘ Skipped (no changes)`);
+          skippedCount++;
+          continue;
+        }
+      }
 
       // Save note
       await saveNote(filename, markdown, OUTPUT_DIR);
